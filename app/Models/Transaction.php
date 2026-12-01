@@ -19,7 +19,21 @@ class Transaction extends Model
         'total_price',
         'payment_method',
         'is_paid',
+        'payment_proof',
+        'payment_status',
+        'delivery_address',
+        'dest_latitude',
+        'dest_longitude',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'is_paid' => 'boolean',
+            'dest_latitude' => 'decimal:8',
+            'dest_longitude' => 'decimal:8',
+        ];
+    }
 
     public function user()
     {

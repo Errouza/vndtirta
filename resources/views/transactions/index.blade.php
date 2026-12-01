@@ -7,24 +7,29 @@
 
     <div class="py-12">
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
+
+            @if(session('success'))
+                <div class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg mb-6">
+                    {{ session('success') }}
+                </div>
+            @endif
+
+            @if(session('error'))
+                <div class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-6">
+                    {{ session('error') }}
+                </div>
+            @endif
+
+            @if(in_array(auth()->user()->role, ['pemilik', 'superadmin']))
+                @include('transactions.partials.pending-transfers', ['pendingTransfers' => $pendingTransfers ?? collect()])
+            @endif
+
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg border border-gray-200">
                 <div class="p-6 text-gray-900">
-                
-                @if(session('success'))
-                    <div class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded mb-4">
-                        {{ session('success') }}
-                    </div>
-                @endif
-
-                @if(session('error'))
-                    <div class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded mb-4">
-                        {{ session('error') }}
-                    </div>
-                @endif
 
                 <div class="mb-4 flex justify-between items-center">
-                    <h3 class="text-lg font-medium text-gray-900">Pesanan Aktif</h3>
-                    @if(auth()->user()->role !== 'kurir')
+                    <h3 class="text-lg font-medium text-gray-900">Daftar Semua Pesanan</h3>
+                    @if(in_array(auth()->user()->role, ['pemilik', 'superadmin']))
                     <a href="{{ route('transactions.create') }}" class="inline-flex items-center px-4 py-2 bg-blue-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-blue-700 focus:bg-blue-700 active:bg-blue-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 transition ease-in-out duration-150">
                         {{ __('+ Tambah Pesanan') }}
                     </a>
@@ -37,10 +42,10 @@
                             <tr>
                                 <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Invoice</th>
                                 <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Tgl Pengiriman</th>
-                                <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Kasir</th>
+                                <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Kasir / Pemesan</th>
                                 <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Kurir</th>
                                 <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Customer</th>
-                                <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Total</th>
+                                <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Total & Metode</th>
                                 <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Status</th>
                                 <th class="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">Aksi</th>
                             </tr>
@@ -58,12 +63,12 @@
                                     <span class="text-sm text-gray-600">{{ \Carbon\Carbon::parse($transaction->date)->format('d M Y') }}</span>
                                 </td>
                                 <td class="px-4 py-2 flex justify-between items-center border-b border-gray-100">
-                                    <span class="font-semibold text-xs text-gray-500 uppercase">Kasir</span>
+                                    <span class="font-semibold text-xs text-gray-500 uppercase">Pemesan</span>
                                     <span class="text-sm text-gray-600">{{ $transaction->user->name ?? '-' }}</span>
                                 </td>
                                 <td class="px-4 py-2 flex justify-between items-center border-b border-gray-100">
                                     <span class="font-semibold text-xs text-gray-500 uppercase">Kurir</span>
-                                    <span class="text-sm font-medium text-blue-600">{{ $transaction->courier->name ?? '-' }}</span>
+                                    <span class="text-sm font-medium text-blue-600">{{ $transaction->courier->name ?? 'Belum Ditugaskan' }}</span>
                                 </td>
                                 <td class="px-4 py-2 flex justify-between items-center border-b border-gray-100">
                                     <span class="font-semibold text-xs text-gray-500 uppercase">Customer</span>
@@ -71,25 +76,34 @@
                                 </td>
                                 <td class="px-4 py-2 flex justify-between items-center border-b border-gray-100">
                                     <span class="font-semibold text-xs text-gray-500 uppercase">Total</span>
-                                    <span class="text-sm font-bold text-gray-900">Rp {{ number_format($transaction->total_price, 0, ',', '.') }}</span>
+                                    <span class="text-sm font-bold text-gray-900">
+                                        Rp {{ number_format($transaction->total_price, 0, ',', '.') }}
+                                        <span class="text-xs font-normal text-gray-500 uppercase">({{ $transaction->payment_method }})</span>
+                                    </span>
                                 </td>
                                 <td class="px-4 py-2 flex justify-between items-center border-b border-gray-100">
                                     <span class="font-semibold text-xs text-gray-500 uppercase">Status</span>
-                                    <span class="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full 
-                                        {{ $transaction->status == 'selesai' ? 'bg-green-100 text-green-800' : 
-                                           ($transaction->status == 'batal' ? 'bg-red-100 text-red-800' : 'bg-yellow-100 text-yellow-800') }}">
-                                        {{ ucfirst($transaction->status) }}
-                                    </span>
-                                    @if($transaction->payment_method === 'cashbon')
-                                        @if($transaction->is_paid)
-                                            <span class="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800 ml-1">Lunas</span>
-                                        @else
-                                            <span class="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-red-100 text-red-800 ml-1">Belum Lunas</span>
+                                    <div class="flex flex-wrap gap-1">
+                                        <span class="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full 
+                                            {{ $transaction->status == 'selesai' ? 'bg-green-100 text-green-800' : 
+                                               ($transaction->status == 'batal' ? 'bg-red-100 text-red-800' : 'bg-yellow-100 text-yellow-800') }}">
+                                            {{ str_replace('_', ' ', ucfirst($transaction->status)) }}
+                                        </span>
+                                        @if($transaction->payment_method === 'transfer')
+                                            <span class="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full {{ $transaction->payment_status === 'lunas' ? 'bg-green-100 text-green-800' : ($transaction->payment_status === 'ditolak' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800') }}">
+                                                Transfer: {{ ucfirst($transaction->payment_status) }}
+                                            </span>
+                                        @elseif($transaction->payment_method === 'cashbon')
+                                            @if($transaction->is_paid)
+                                                <span class="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">Lunas</span>
+                                            @else
+                                                <span class="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-red-100 text-red-800">Belum Lunas</span>
+                                            @endif
                                         @endif
-                                    @endif
+                                    </div>
                                 </td>
                                 <td class="px-4 py-3 flex flex-wrap justify-end items-center bg-gray-50 rounded-b-lg gap-2">
-                                    @if(in_array($transaction->status, ['menunggu', 'dikirim']))
+                                    @if(in_array($transaction->status, ['diproses', 'dikirim']))
                                         @if($transaction->customer && $transaction->customer->maps_url)
                                             <a href="{{ $transaction->customer->maps_url }}" target="_blank" class="text-white bg-indigo-600 hover:bg-indigo-700 px-3 py-1 rounded text-sm shadow-sm transition inline-flex items-center">
                                                 <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
@@ -102,7 +116,7 @@
                                             </a>
                                         @endif
                                     @endif
-                                    
+
                                     @if(in_array(auth()->user()->role, ['pemilik', 'superadmin']))
                                         @if($transaction->payment_method === 'cashbon' && !$transaction->is_paid)
                                             <form action="{{ route('transactions.pay', $transaction->id) }}" method="POST" class="inline-block" onsubmit="return confirm('Tandai kasbon ini sebagai lunas?');">
@@ -115,8 +129,8 @@
                                             <a href="{{ route('transactions.print', $transaction->id) }}" target="_blank" class="text-white bg-gray-600 hover:bg-gray-700 px-3 py-1 rounded text-sm shadow-sm transition">Print</a>
                                         @endif
                                     @endif
-                                    
-                                    @if($transaction->status == 'menunggu')
+
+                                    @if($transaction->status == 'diproses')
                                         @if(auth()->user()->role === 'kurir')
                                         <form action="{{ route('transactions.update-status', $transaction->id) }}" method="POST" class="inline-block" onsubmit="return confirm('Proses dan kirim pesanan ini?');">
                                             @csrf
@@ -128,7 +142,7 @@
                                     @elseif($transaction->status == 'dikirim')
                                         <button x-data="" x-on:click.prevent="$dispatch('open-modal', 'modal-selesai-{{ $transaction->id }}')" class="text-white bg-green-600 hover:bg-green-700 px-3 py-1 rounded text-sm shadow-sm transition">Selesaikan Pesanan</button>
                                     @endif
-                                    
+
                                     @if(in_array(auth()->user()->role, ['pemilik', 'superadmin']) && !in_array($transaction->status, ['dikirim', 'selesai']))
                                         <form action="{{ route('transactions.destroy', $transaction->id) }}" method="POST" class="inline-block" onsubmit="return confirm('Apakah Anda yakin ingin menghapus pesanan ini?');">
                                             @csrf
@@ -144,16 +158,23 @@
                                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 font-medium">{{ $transaction->invoice_number }}</td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{{ \Carbon\Carbon::parse($transaction->date)->format('d M Y') }}</td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{{ $transaction->user->name ?? '-' }}</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-blue-600">{{ $transaction->courier->name ?? '-' }}</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-blue-600">{{ $transaction->courier->name ?? 'Belum Ditugaskan' }}</td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{{ $transaction->customer->name ?? '-' }}</td>
-                                <td class="px-6 py-4 whitespace-nowrap text-sm font-bold text-gray-900">Rp {{ number_format($transaction->total_price, 0, ',', '.') }}</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm">
+                                    <div class="font-bold text-gray-900">Rp {{ number_format($transaction->total_price, 0, ',', '.') }}</div>
+                                    <div class="text-xs text-gray-500 uppercase">{{ $transaction->payment_method }}</div>
+                                </td>
                                 <td class="px-6 py-4 whitespace-nowrap">
                                     <span class="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full 
                                         {{ $transaction->status == 'selesai' ? 'bg-green-100 text-green-800' : 
                                            ($transaction->status == 'batal' ? 'bg-red-100 text-red-800' : 'bg-yellow-100 text-yellow-800') }}">
-                                        {{ ucfirst($transaction->status) }}
+                                        {{ str_replace('_', ' ', ucfirst($transaction->status)) }}
                                     </span>
-                                    @if($transaction->payment_method === 'cashbon')
+                                    @if($transaction->payment_method === 'transfer')
+                                        <span class="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ml-1 {{ $transaction->payment_status === 'lunas' ? 'bg-green-100 text-green-800' : ($transaction->payment_status === 'ditolak' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800') }}">
+                                            {{ ucfirst($transaction->payment_status) }}
+                                        </span>
+                                    @elseif($transaction->payment_method === 'cashbon')
                                         @if($transaction->is_paid)
                                             <span class="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800 ml-1">Lunas</span>
                                         @else
@@ -163,7 +184,7 @@
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
                                     <div class="flex items-center gap-3">
-                                        @if(in_array($transaction->status, ['menunggu', 'dikirim']))
+                                        @if(in_array($transaction->status, ['diproses', 'dikirim']))
                                             @if($transaction->customer && $transaction->customer->maps_url)
                                                 <a href="{{ $transaction->customer->maps_url }}" target="_blank" class="text-indigo-600 hover:text-indigo-900 underline transition inline-flex items-center">
                                                     <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
@@ -190,7 +211,7 @@
                                             @endif
                                         @endif
 
-                                        @if($transaction->status == 'menunggu')
+                                        @if($transaction->status == 'diproses')
                                             @if(auth()->user()->role === 'kurir')
                                             <form action="{{ route('transactions.update-status', $transaction->id) }}" method="POST" class="m-0 p-0 flex items-center" onsubmit="return confirm('Proses dan kirim pesanan ini?');">
                                                 @csrf
@@ -202,7 +223,7 @@
                                         @elseif($transaction->status == 'dikirim')
                                             <button x-data="" x-on:click.prevent="$dispatch('open-modal', 'modal-selesai-{{ $transaction->id }}')" class="text-green-600 hover:text-green-900 underline transition inline-flex items-center">Selesaikan</button>
                                         @endif
-                                        
+
                                         @if(in_array(auth()->user()->role, ['pemilik', 'superadmin']) && !in_array($transaction->status, ['dikirim', 'selesai']))
                                             <form action="{{ route('transactions.destroy', $transaction->id) }}" method="POST" class="m-0 p-0 flex items-center" onsubmit="return confirm('Apakah Anda yakin ingin menghapus pesanan ini?');">
                                                 @csrf

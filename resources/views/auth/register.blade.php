@@ -1,7 +1,7 @@
 <x-guest-layout>
     <div class="mb-6 text-center">
-        <h2 class="text-3xl font-bold text-white mb-2">Create Account</h2>
-        <p class="text-white/60 text-sm">Join VND Tirta today</p>
+        <h2 class="text-3xl font-bold text-white mb-2">Daftar Akun Pelanggan</h2>
+        <p class="text-white/60 text-sm">Bergabung dengan layanan pesan antar VND Tirta</p>
     </div>
 
     <form method="POST" action="{{ route('register') }}">
@@ -9,7 +9,7 @@
 
         <!-- Name -->
         <div>
-            <x-input-label for="name" :value="__('Name')" />
+            <x-input-label for="name" :value="__('Nama Lengkap')" />
             <x-text-input id="name" class="block mt-1 w-full" type="text" name="name" :value="old('name')" required autofocus autocomplete="name" />
             <x-input-error :messages="$errors->get('name')" class="mt-2" />
         </div>
@@ -21,21 +21,23 @@
             <x-input-error :messages="$errors->get('email')" class="mt-2" />
         </div>
 
-        <!-- Role -->
+        <!-- Phone Number -->
         <div class="mt-4">
-            <x-input-label for="role" :value="__('Role')" />
-            <select id="role" name="role" class="block mt-1 w-full rounded-lg border border-white/20 bg-slate-900 text-white shadow-sm focus:border-cyan-400 focus:ring-cyan-400 transition-colors" required>
-                <option value="" disabled selected>Pilih Role</option>
-                <option value="pemilik" {{ old('role') == 'pemilik' ? 'selected' : '' }}>Pemilik</option>
-                <option value="karyawan" {{ old('role') == 'karyawan' ? 'selected' : '' }}>Karyawan</option>
-                <option value="kurir" {{ old('role') == 'kurir' ? 'selected' : '' }}>Kurir</option>
-            </select>
-            <x-input-error :messages="$errors->get('role')" class="mt-2" />
+            <x-input-label for="phone" :value="__('No. HP / WhatsApp')" />
+            <x-text-input id="phone" class="block mt-1 w-full" type="text" name="phone" :value="old('phone')" placeholder="08xxxxxxxxxx" autocomplete="tel" />
+            <x-input-error :messages="$errors->get('phone')" class="mt-2" />
+        </div>
+
+        <!-- Address -->
+        <div class="mt-4">
+            <x-input-label for="address" :value="__('Alamat Pengiriman (Opsional)')" />
+            <textarea id="address" name="address" rows="2" class="block mt-1 w-full rounded-lg border border-white/20 bg-white/5 text-white placeholder-white/40 shadow-sm focus:border-cyan-400 focus:ring-cyan-400 transition-colors" placeholder="Masukkan alamat lengkap Anda">{{ old('address') }}</textarea>
+            <x-input-error :messages="$errors->get('address')" class="mt-2" />
         </div>
 
         <!-- Password -->
         <div class="mt-4">
-            <x-input-label for="password" :value="__('Password')" />
+            <x-input-label for="password" :value="__('Kata Sandi')" />
 
             <x-text-input id="password" class="block mt-1 w-full"
                             type="password"
@@ -47,7 +49,7 @@
 
         <!-- Confirm Password -->
         <div class="mt-4">
-            <x-input-label for="password_confirmation" :value="__('Confirm Password')" />
+            <x-input-label for="password_confirmation" :value="__('Konfirmasi Kata Sandi')" />
 
             <x-text-input id="password_confirmation" class="block mt-1 w-full"
                             type="password"
@@ -58,13 +60,13 @@
 
         <div class="mt-8 flex flex-col items-center justify-center space-y-4">
             <x-primary-button class="w-full">
-                {{ __('Register') }}
+                {{ __('Daftar Sekarang') }}
             </x-primary-button>
 
             <div class="text-sm text-white/60">
-                Already have an account? 
+                Sudah punya akun?
                 <a class="underline text-cyan-400 hover:text-cyan-300 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-900 focus:ring-cyan-500" href="{{ route('login') }}">
-                    {{ __('Log in here') }}
+                    {{ __('Masuk di sini') }}
                 </a>
             </div>
         </div>

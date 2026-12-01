@@ -36,5 +36,12 @@ class DatabaseSeeder extends Seeder
             'password' => Hash::make('password'),
             'role' => 'kurir',
         ]);
+
+        User::factory()->create([
+            'name' => 'Pelanggan',
+            'email' => 'pelanggan@example.com',
+            'password' => Hash::make('password'),
+            'role' => 'pelanggan',
+        ]);
     }
 }
