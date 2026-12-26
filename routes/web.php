@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\CustomerOrderController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\StockProductionController;
@@ -40,6 +41,11 @@ Route::middleware('auth')->group(function () {
     Route::post('/my-orders/{transaction}/payment-proof', [CustomerOrderController::class, 'uploadProof'])->name('customer.orders.upload-proof');
     Route::get('/my-orders/{transaction}/tracking', [CustomerOrderController::class, 'tracking'])->name('customer.orders.tracking');
     Route::get('/my-orders/{transaction}/tracking-data', [CustomerOrderController::class, 'trackingData'])->name('customer.orders.tracking-data');
+    Route::get('/geocode/reverse', [CustomerOrderController::class, 'reverseGeocode'])->name('geocode.reverse');
+
+    // Notifikasi In-App (untuk semua role yang login)
+    Route::post('/notifications/{id}/read', [NotificationController::class, 'markAsRead'])->name('notifications.read');
+    Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead'])->name('notifications.read-all');
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');

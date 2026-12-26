@@ -21,6 +21,7 @@ class Transaction extends Model
         'is_paid',
         'payment_proof',
         'payment_status',
+        'rejection_reason',
         'delivery_address',
         'dest_latitude',
         'dest_longitude',

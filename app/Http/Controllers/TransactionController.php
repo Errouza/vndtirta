@@ -5,10 +5,13 @@ namespace App\Http\Controllers;
 use App\Models\Product;
 use App\Models\Transaction;
 use App\Models\TransactionDetail;
+use App\Models\User;
+use App\Notifications\OrderStatusNotification;
 use App\Services\CourierAssignmentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -224,6 +227,39 @@ class TransactionController extends Controller
                 $lockedTransaction->update($updateData);
             });
 
+            $transaction->refresh()->load(['user', 'customer.user', 'courier']);
+            $customerUser = $transaction->customer?->user ?? ($transaction->user?->role === 'pelanggan' ? $transaction->user : null);
+
+            if ($request->status === 'dikirim' && $customerUser) {
+                $courierName = $transaction->courier->name ?? 'Kurir kami';
+                $customerUser->notify(new OrderStatusNotification(
+                    title: 'Pesanan Sedang Dikirim',
+                    message: "Pesanan {$transaction->invoice_number} sedang diantar oleh {$courierName}. Klik untuk melacak posisi kurir.",
+                    level: 'info',
+                    url: route('customer.orders.tracking', $transaction->id),
+                    invoiceNumber: $transaction->invoice_number,
+                ));
+            } elseif ($request->status === 'selesai') {
+                if ($customerUser) {
+                    $customerUser->notify(new OrderStatusNotification(
+                        title: 'Pesanan Selesai Diantar',
+                        message: "Pesanan {$transaction->invoice_number} telah selesai diantar. Terima kasih telah berbelanja di VND Tirta!",
+                        level: 'success',
+                        url: route('customer.orders.show', $transaction->id),
+                        invoiceNumber: $transaction->invoice_number,
+                    ));
+                }
+
+                $admins = User::whereIn('role', ['pemilik', 'superadmin'])->get();
+                Notification::send($admins, new OrderStatusNotification(
+                    title: 'Pengiriman Selesai',
+                    message: "Kurir " . ($transaction->courier->name ?? '-') . " telah menyelesaikan pengiriman {$transaction->invoice_number}.",
+                    level: 'success',
+                    url: route('transactions.index'),
+                    invoiceNumber: $transaction->invoice_number,
+                ));
+            }
+
             $message = match ($request->status) {
                 'dikirim' => "Pengiriman untuk {$transaction->invoice_number} dimulai! Pelacakan lokasi GPS aktif.",
                 'selesai' => "Pengiriman {$transaction->invoice_number} berhasil dikonfirmasi selesai dan stok galon kosong telah diperbarui.",
@@ -264,6 +300,29 @@ class TransactionController extends Controller
                 return $courierAssignmentService->assign($lockedTransaction);
             });
 
+            $transaction->refresh()->load(['user', 'customer.user', 'customer']);
+            $customerUser = $transaction->customer?->user ?? ($transaction->user?->role === 'pelanggan' ? $transaction->user : null);
+            if ($customerUser) {
+                $courierText = $assignedCourier ? " dan ditugaskan ke kurir {$assignedCourier->name}" : '';
+                $customerUser->notify(new OrderStatusNotification(
+                    title: 'Pembayaran Transfer Disetujui',
+                    message: "Pembayaran untuk {$transaction->invoice_number} telah divalidasi (Lunas). Pesanan Anda sedang diproses{$courierText}.",
+                    level: 'success',
+                    url: route('customer.orders.show', $transaction->id),
+                    invoiceNumber: $transaction->invoice_number,
+                ));
+            }
+
+            if ($assignedCourier) {
+                $assignedCourier->notify(new OrderStatusNotification(
+                    title: 'Tugas Pengantaran Baru',
+                    message: "Pesanan {$transaction->invoice_number} untuk " . ($transaction->customer->name ?? 'Pelanggan') . " telah ditugaskan kepada Anda.",
+                    level: 'info',
+                    url: route('transactions.index'),
+                    invoiceNumber: $transaction->invoice_number,
+                ));
+            }
+
             $courierInfo = $assignedCourier
                 ? "Kurir ditugaskan otomatis ke: {$assignedCourier->name}."
                 : 'Belum ada user kurir yang terdaftar untuk ditugaskan.';
@@ -279,14 +338,22 @@ class TransactionController extends Controller
      * Gunakan DB::transaction() + lockForUpdate() untuk mengubah payment_status = 'ditolak',
      * status = 'batal', is_paid = false, dan kembalikan semua qty_kirim_isi ke products.current_stock_isi.
      */
-    public function rejectTransfer(Transaction $transaction): RedirectResponse
+    public function rejectTransfer(Request $request, Transaction $transaction): RedirectResponse
     {
         if ($transaction->payment_method !== 'transfer' || $transaction->payment_status !== 'pending') {
             return redirect()->back()->with('error', 'Transaksi ini bukan pembayaran transfer yang berstatus pending.');
         }
 
+        $validated = $request->validate([
+            'rejection_reason' => ['required', 'string', 'min:5', 'max:500'],
+        ], [
+            'rejection_reason.required' => 'Alasan penolakan pembayaran transfer wajib diisi.',
+            'rejection_reason.min' => 'Alasan penolakan minimal 5 karakter agar jelas bagi pelanggan.',
+            'rejection_reason.max' => 'Alasan penolakan maksimal 500 karakter.',
+        ]);
+
         try {
-            DB::transaction(function () use ($transaction) {
+            DB::transaction(function () use ($transaction, $validated) {
                 $lockedTransaction = Transaction::with('transactionDetails')
                     ->lockForUpdate()
                     ->findOrFail($transaction->id);
@@ -297,6 +364,7 @@ class TransactionController extends Controller
 
                 $lockedTransaction->update([
                     'payment_status' => 'ditolak',
+                    'rejection_reason' => $validated['rejection_reason'],
                     'status' => 'batal',
                     'is_paid' => false,
                 ]);
@@ -312,7 +380,19 @@ class TransactionController extends Controller
                 }
             });
 
-            return redirect()->back()->with('success', "Pembayaran transfer {$transaction->invoice_number} telah ditolak. Status pesanan diubah menjadi Batal dan stok isi telah dikembalikan.");
+            $transaction->refresh()->load(['user', 'customer.user']);
+            $customerUser = $transaction->customer?->user ?? ($transaction->user?->role === 'pelanggan' ? $transaction->user : null);
+            if ($customerUser) {
+                $customerUser->notify(new OrderStatusNotification(
+                    title: 'Pembayaran Transfer Ditolak',
+                    message: "Pembayaran untuk {$transaction->invoice_number} ditolak dengan alasan: {$validated['rejection_reason']}",
+                    level: 'danger',
+                    url: route('customer.orders.show', $transaction->id),
+                    invoiceNumber: $transaction->invoice_number,
+                ));
+            }
+
+            return redirect()->back()->with('success', "Pembayaran transfer {$transaction->invoice_number} telah ditolak beserta alasannya. Status pesanan diubah menjadi Batal dan stok isi telah dikembalikan.");
         } catch (\Exception $e) {
             return redirect()->back()->with('error', 'Gagal menolak pembayaran: ' . $e->getMessage());
         }

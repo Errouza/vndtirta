@@ -18,6 +18,12 @@
             </div>
         </div>
 
+        @if($errors->has('rejection_reason'))
+            <div class="mb-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">
+                <strong>Gagal menolak pembayaran:</strong> {{ $errors->first('rejection_reason') }}
+            </div>
+        @endif
+
         <div class="overflow-x-auto">
             <table class="min-w-full divide-y divide-gray-200">
                 <thead class="bg-amber-50/70">
@@ -83,13 +89,14 @@
                                         </button>
                                     </form>
 
-                                    <form action="{{ route('transactions.reject-transfer', $transfer->id) }}" method="POST" onsubmit="return confirm('Tolak pembayaran transfer untuk invoice {{ $transfer->invoice_number }}? Status pesanan akan diubah menjadi Batal dan stok isi akan dikembalikan.');">
-                                        @csrf
-                                        @method('PATCH')
-                                        <button type="submit" class="inline-flex items-center px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-md shadow-sm transition">
-                                            Tolak
-                                        </button>
-                                    </form>
+                                    <button
+                                        type="button"
+                                        x-data=""
+                                        x-on:click.prevent="$dispatch('open-modal', 'modal-tolak-transfer-{{ $transfer->id }}')"
+                                        class="inline-flex items-center px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-md shadow-sm transition"
+                                    >
+                                        Tolak
+                                    </button>
                                 </div>
                             </td>
                         </tr>
@@ -169,13 +176,13 @@
                             {{ __('Tutup') }}
                         </x-secondary-button>
 
-                        <form action="{{ route('transactions.reject-transfer', $transfer->id) }}" method="POST" onsubmit="return confirm('Tolak pembayaran transfer ini dan kembalikan stok isi?');">
-                            @csrf
-                            @method('PATCH')
-                            <button type="submit" class="inline-flex items-center px-4 py-2 bg-red-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-red-700 transition">
-                                {{ __('Tolak') }}
-                            </button>
-                        </form>
+                        <button
+                            type="button"
+                            x-on:click.prevent="$dispatch('close'); $dispatch('open-modal', 'modal-tolak-transfer-{{ $transfer->id }}')"
+                            class="inline-flex items-center px-4 py-2 bg-red-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-red-700 transition"
+                        >
+                            {{ __('Tolak') }}
+                        </button>
 
                         <form action="{{ route('transactions.approve-transfer', $transfer->id) }}" method="POST" onsubmit="return confirm('Validasi pembayaran transfer ini dan tugaskan kurir otomatis?');">
                             @csrf
@@ -186,6 +193,85 @@
                         </form>
                     </div>
                 </div>
+            </x-modal>
+
+            <!-- Modal Input Alasan Penolakan Pembayaran Transfer -->
+            <x-modal name="modal-tolak-transfer-{{ $transfer->id }}" :show="false" maxWidth="md" focusable>
+                <form
+                    action="{{ route('transactions.reject-transfer', $transfer->id) }}"
+                    method="POST"
+                    x-data="{ reason: '' }"
+                    class="p-6"
+                >
+                    @csrf
+                    @method('PATCH')
+
+                    <div class="flex items-start justify-between border-b border-gray-200 pb-3 mb-4">
+                        <div>
+                            <h3 class="text-lg font-bold text-red-700">
+                                Tolak Pembayaran Transfer
+                            </h3>
+                            <p class="text-xs text-gray-500 mt-0.5">
+                                Invoice: <strong class="text-gray-800">{{ $transfer->invoice_number }}</strong> — {{ $transfer->customer->name ?? '-' }}
+                            </p>
+                        </div>
+                        <button type="button" x-on:click="$dispatch('close')" class="text-gray-400 hover:text-gray-600">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+
+                    <div class="bg-red-50 border border-red-200 rounded-lg p-3 mb-4 text-xs text-red-800">
+                        Penolakan akan mengubah status pesanan menjadi <strong>Batal</strong>, mengembalikan stok galon isi secara otomatis, dan mengirim notifikasi beserta alasan ini ke pelanggan.
+                    </div>
+
+                    <div class="mb-3">
+                        <span class="block text-xs font-semibold text-gray-600 mb-1.5">Pilih Alasan Cepat:</span>
+                        <div class="flex flex-wrap gap-1.5">
+                            @foreach([
+                                'Foto bukti transfer buram / tidak terbaca.',
+                                'Dana transfer belum masuk ke rekening toko.',
+                                'Nominal transfer tidak sesuai total tagihan.',
+                                'Bukti transfer tidak valid atau duplikat.'
+                            ] as $presetReason)
+                                <button
+                                    type="button"
+                                    x-on:click="reason = @js($presetReason)"
+                                    class="px-2.5 py-1 text-[11px] rounded-full border border-gray-300 bg-gray-50 hover:bg-red-50 hover:border-red-300 hover:text-red-700 text-gray-700 transition"
+                                >
+                                    {{ $presetReason }}
+                                </button>
+                            @endforeach
+                        </div>
+                    </div>
+
+                    <div class="mb-5">
+                        <label for="rejection_reason_{{ $transfer->id }}" class="block text-sm font-semibold text-gray-700 mb-1">
+                            Alasan Penolakan <span class="text-red-500">*</span>
+                        </label>
+                        <textarea
+                            id="rejection_reason_{{ $transfer->id }}"
+                            name="rejection_reason"
+                            rows="3"
+                            x-model="reason"
+                            required
+                            minlength="5"
+                            maxlength="500"
+                            placeholder="Tuliskan alasan penolakan yang jelas agar pelanggan mengetahui penyebabnya..."
+                            class="w-full rounded-lg border-gray-300 shadow-sm focus:border-red-500 focus:ring-red-500 text-sm"
+                        ></textarea>
+                    </div>
+
+                    <div class="flex items-center justify-end gap-2 pt-3 border-t border-gray-200">
+                        <x-secondary-button x-on:click="$dispatch('close')">
+                            {{ __('Batal') }}
+                        </x-secondary-button>
+                        <button type="submit" class="inline-flex items-center px-4 py-2 bg-red-600 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-red-700 transition">
+                            {{ __('Konfirmasi Tolak & Kembalikan Stok') }}
+                        </button>
+                    </div>
+                </form>
             </x-modal>
         @endforeach
     </div>

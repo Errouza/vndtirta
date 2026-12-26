@@ -102,6 +102,11 @@
                                         @endif
                                     </div>
                                 </td>
+                                @if($transaction->payment_status === 'ditolak' && $transaction->rejection_reason)
+                                    <td class="px-4 py-2 border-b border-gray-100 bg-red-50/70 text-xs text-red-700">
+                                        <strong>Alasan Tolak:</strong> {{ $transaction->rejection_reason }}
+                                    </td>
+                                @endif
                                 <td class="px-4 py-3 flex flex-wrap justify-end items-center bg-gray-50 rounded-b-lg gap-2">
                                     @if(in_array($transaction->status, ['diproses', 'dikirim']))
                                         @if($transaction->customer && $transaction->customer->maps_url)
@@ -180,6 +185,11 @@
                                         @else
                                             <span class="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-red-100 text-red-800 ml-1">Belum Lunas</span>
                                         @endif
+                                    @endif
+                                    @if($transaction->payment_status === 'ditolak' && $transaction->rejection_reason)
+                                        <div class="mt-1 text-[11px] text-red-700 max-w-xs whitespace-normal leading-snug" title="{{ $transaction->rejection_reason }}">
+                                            <strong>Alasan:</strong> {{ \Illuminate\Support\Str::limit($transaction->rejection_reason, 70) }}
+                                        </div>
                                     @endif
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">

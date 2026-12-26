@@ -7,11 +7,15 @@ use App\Models\Customer;
 use App\Models\Product;
 use App\Models\Transaction;
 use App\Models\TransactionDetail;
+use App\Models\User;
+use App\Notifications\OrderStatusNotification;
 use App\Services\CourierAssignmentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -175,10 +179,38 @@ class CustomerOrderController extends Controller
             return $newTransaction;
         });
 
+        // Kirim notifikasi ke Pemilik & Super Admin
+        $admins = User::whereIn('role', ['pemilik', 'superadmin'])->get();
         if ($transaction->payment_method === 'transfer') {
+            Notification::send($admins, new OrderStatusNotification(
+                title: 'Pesanan Transfer Baru',
+                message: "{$customer->name} membuat pesanan {$transaction->invoice_number} (Rp " . number_format($transaction->total_price, 0, ',', '.') . '). Menunggu unggah bukti transfer.',
+                level: 'info',
+                url: route('transactions.index'),
+                invoiceNumber: $transaction->invoice_number,
+            ));
+
             return redirect()
                 ->route('customer.orders.show', $transaction->id)
                 ->with('success', 'Pesanan berhasil dibuat! Silakan lakukan transfer pembayaran dan unggah bukti transfer Anda di bawah ini.');
+        }
+
+        Notification::send($admins, new OrderStatusNotification(
+            title: 'Pesanan COD Baru',
+            message: "{$customer->name} membuat pesanan COD {$transaction->invoice_number} (Rp " . number_format($transaction->total_price, 0, ',', '.') . ') dan otomatis diproses.',
+            level: 'info',
+            url: route('transactions.index'),
+            invoiceNumber: $transaction->invoice_number,
+        ));
+
+        if ($transaction->courier_id && $transaction->courier) {
+            $transaction->courier->notify(new OrderStatusNotification(
+                title: 'Tugas Pengantaran COD Baru',
+                message: "Pesanan {$transaction->invoice_number} untuk {$customer->name} telah ditugaskan kepada Anda.",
+                level: 'info',
+                url: route('transactions.index'),
+                invoiceNumber: $transaction->invoice_number,
+            ));
         }
 
         return redirect()
@@ -250,9 +282,64 @@ class CustomerOrderController extends Controller
             'payment_proof' => $path,
         ]);
 
+        // Kirim notifikasi ke Pemilik & Super Admin bahwa bukti transfer siap divalidasi
+        $admins = User::whereIn('role', ['pemilik', 'superadmin'])->get();
+        Notification::send($admins, new OrderStatusNotification(
+            title: 'Bukti Transfer Diunggah',
+            message: ($transaction->customer->name ?? auth()->user()->name) . " mengunggah bukti transfer untuk {$transaction->invoice_number}. Segera lakukan validasi.",
+            level: 'warning',
+            url: route('transactions.index'),
+            invoiceNumber: $transaction->invoice_number,
+        ));
+
         return redirect()
             ->route('customer.orders.show', $transaction->id)
             ->with('success', 'Bukti pembayaran transfer berhasil diunggah! Mohon tunggu validasi dari admin/pemilik.');
+    }
+
+    /**
+     * Reverse Geocoding dari koordinat peta (lat, lng) ke alamat teks via OpenStreetMap Nominatim.
+     */
+    public function reverseGeocode(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'lat' => ['required', 'numeric', 'between:-90,90'],
+            'lng' => ['required', 'numeric', 'between:-180,180'],
+        ]);
+
+        try {
+            $response = Http::withHeaders([
+                'User-Agent' => 'VNDTirtaApp/1.0 (https://vndtirta.local)',
+                'Accept-Language' => 'id',
+            ])->timeout(6)->get('https://nominatim.openstreetmap.org/reverse', [
+                'format' => 'jsonv2',
+                'lat' => $validated['lat'],
+                'lon' => $validated['lng'],
+                'addressdetails' => 1,
+                'zoom' => 18,
+            ]);
+
+            if ($response->successful()) {
+                $data = $response->json();
+                $displayName = $data['display_name'] ?? null;
+
+                if ($displayName) {
+                    return response()->json([
+                        'status' => 'success',
+                        'address' => $displayName,
+                        'details' => $data['address'] ?? [],
+                    ]);
+                }
+            }
+        } catch (\Throwable $e) {
+            // Fallback ditangani dengan pesan ramah pada client
+        }
+
+        return response()->json([
+            'status' => 'unavailable',
+            'address' => null,
+            'message' => 'Alamat otomatis tidak dapat diambil saat ini. Silakan ketik alamat secara manual.',
+        ]);
     }
 
     /**

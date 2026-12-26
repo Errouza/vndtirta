@@ -13,8 +13,19 @@ class StockProduction extends Model
         'product_id',
         'user_id',
         'qty_produced',
+        'unit_cost',
+        'total_cost',
+        'expense_id',
         'notes',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'unit_cost' => 'decimal:2',
+            'total_cost' => 'decimal:2',
+        ];
+    }
 
     public function product()
     {
@@ -24,5 +35,10 @@ class StockProduction extends Model
     public function user()
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function expense()
+    {
+        return $this->belongsTo(Expense::class);
     }
 }

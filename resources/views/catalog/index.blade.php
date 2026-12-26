@@ -241,18 +241,22 @@
 
                 <!-- Alamat Lengkap Pengiriman -->
                 <div>
-                    <label for="delivery_address" class="block text-sm font-semibold text-slate-700 mb-1">
-                        Alamat Lengkap Pengiriman <span class="text-red-500">*</span>
-                    </label>
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                        <label for="delivery_address" class="block text-sm font-semibold text-slate-700">
+                            Alamat Lengkap Pengiriman <span class="text-red-500">*</span>
+                        </label>
+                        <span id="geocode-status" class="text-[11px] font-medium text-blue-600 hidden"></span>
+                    </div>
                     <textarea
                         id="delivery_address"
                         name="delivery_address"
-                        rows="2"
+                        rows="3"
                         x-model="deliveryAddress"
                         required
-                        placeholder="Nama jalan, nomor rumah, RT/RW, patokan..."
+                        placeholder="Geser/klik pin pada peta di bawah agar alamat terisi otomatis, lalu tambahkan nomor rumah atau patokan..."
                         class="w-full rounded-xl border-slate-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm"
                     ></textarea>
+                    <p class="text-[11px] text-slate-500 mt-1">Alamat akan terisi otomatis saat Anda menggeser pin atau memilih titik di peta (OpenStreetMap). Anda tetap bisa melengkapinya secara manual.</p>
                     <x-input-error :messages="$errors->get('delivery_address')" class="mt-1" />
                 </div>
 
@@ -344,7 +348,11 @@
         document.addEventListener('DOMContentLoaded', function () {
             const latInput = document.getElementById('dest_latitude');
             const lngInput = document.getElementById('dest_longitude');
+            const addressInput = document.getElementById('delivery_address');
+            const geocodeStatus = document.getElementById('geocode-status');
             const detectBtn = document.getElementById('btn-detect-location');
+            const reverseGeocodeUrl = "{{ route('geocode.reverse') }}";
+            let geocodeController = null;
 
             const initialLat = parseFloat(latInput.value) || -6.200000;
             const initialLng = parseFloat(lngInput.value) || 106.816666;
@@ -360,23 +368,94 @@
                 draggable: true
             }).addTo(map);
 
-            function updateCoordinates(lat, lng) {
+            function setGeocodeStatus(message, tone = 'info') {
+                if (!geocodeStatus) return;
+                if (!message) {
+                    geocodeStatus.classList.add('hidden');
+                    geocodeStatus.textContent = '';
+                    return;
+                }
+                geocodeStatus.textContent = message;
+                geocodeStatus.classList.remove('hidden', 'text-blue-600', 'text-emerald-600', 'text-amber-600');
+                if (tone === 'success') {
+                    geocodeStatus.classList.add('text-emerald-600');
+                } else if (tone === 'warning') {
+                    geocodeStatus.classList.add('text-amber-600');
+                } else {
+                    geocodeStatus.classList.add('text-blue-600');
+                }
+            }
+
+            async function reverseGeocodeAndFillAddress(lat, lng) {
+                if (!addressInput) return;
+
+                if (geocodeController) {
+                    geocodeController.abort();
+                }
+                geocodeController = new AbortController();
+
+                setGeocodeStatus('Mengambil alamat dari peta...', 'info');
+
+                try {
+                    const url = `${reverseGeocodeUrl}?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`;
+                    const res = await fetch(url, {
+                        headers: { 'Accept': 'application/json' },
+                        signal: geocodeController.signal
+                    });
+
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data.status === 'success' && data.address) {
+                            addressInput.value = data.address;
+                            addressInput.dispatchEvent(new Event('input'));
+                            setGeocodeStatus('✓ Alamat terisi otomatis dari peta', 'success');
+                            return;
+                        }
+                    }
+
+                    // Fallback langsung ke Nominatim publik jika proxy server timeout
+                    const directRes = await fetch(
+                        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&accept-language=id`,
+                        { headers: { 'Accept': 'application/json' }, signal: geocodeController.signal }
+                    );
+                    if (directRes.ok) {
+                        const directData = await directRes.json();
+                        if (directData.display_name) {
+                            addressInput.value = directData.display_name;
+                            addressInput.dispatchEvent(new Event('input'));
+                            setGeocodeStatus('✓ Alamat terisi otomatis dari peta', 'success');
+                            return;
+                        }
+                    }
+
+                    setGeocodeStatus('Koordinat tersimpan — silakan ketik alamat manual', 'warning');
+                } catch (err) {
+                    if (err.name === 'AbortError') return;
+                    setGeocodeStatus('Koordinat tersimpan — silakan ketik alamat manual', 'warning');
+                }
+            }
+
+            function updateCoordinates(lat, lng, shouldGeocode = true) {
                 const fixedLat = parseFloat(lat).toFixed(8);
                 const fixedLng = parseFloat(lng).toFixed(8);
                 latInput.value = fixedLat;
                 lngInput.value = fixedLng;
                 latInput.dispatchEvent(new Event('input'));
                 lngInput.dispatchEvent(new Event('input'));
+
+                if (shouldGeocode) {
+                    reverseGeocodeAndFillAddress(fixedLat, fixedLng);
+                }
             }
 
             marker.on('dragend', function (e) {
                 const pos = e.target.getLatLng();
-                updateCoordinates(pos.lat, pos.lng);
+                updateCoordinates(pos.lat, pos.lng, true);
             });
 
             map.on('click', function (e) {
                 marker.setLatLng(e.latlng);
-                updateCoordinates(e.latlng.lat, e.latlng.lng);
+                updateCoordinates(e.latlng.lat, e.latlng.lng, true);
             });
 
             async function fallbackIpLocation() {

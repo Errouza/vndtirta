@@ -80,13 +80,18 @@
                                         <span class="text-xs text-slate-400">Belum ditugaskan</span>
                                     @endif
                                 </td>
-                                <td class="px-6 py-4 whitespace-nowrap">
+                                <td class="px-6 py-4">
                                     <span class="px-3 py-1 inline-flex text-xs leading-5 font-bold rounded-full
                                         {{ $order->status === 'selesai' ? 'bg-emerald-100 text-emerald-800' :
                                            ($order->status === 'batal' ? 'bg-red-100 text-red-800' :
                                            ($order->status === 'dikirim' ? 'bg-blue-100 text-blue-800' : 'bg-amber-100 text-amber-800')) }}">
                                         {{ str_replace('_', ' ', ucfirst($order->status)) }}
                                     </span>
+                                    @if($order->payment_status === 'ditolak' && $order->rejection_reason)
+                                        <div class="mt-1.5 text-[11px] text-red-700 bg-red-50 border border-red-200 rounded-md px-2 py-1 max-w-xs" title="{{ $order->rejection_reason }}">
+                                            <strong>Alasan:</strong> {{ \Illuminate\Support\Str::limit($order->rejection_reason, 75) }}
+                                        </div>
+                                    @endif
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                                     <div class="inline-flex items-center gap-2">

@@ -172,8 +172,22 @@
                             Pembayaran transfer Anda telah divalidasi (<strong>Lunas</strong>) dan pesanan sedang diproses oleh kurir.
                         </div>
                     @elseif($transaction->payment_status === 'ditolak')
-                        <div class="bg-red-50 border border-red-200 text-red-800 rounded-xl p-4 text-sm font-medium">
-                            Maaf, pembayaran transfer untuk pesanan ini <strong>Ditolak</strong> dan pesanan telah dibatalkan.
+                        <div class="bg-red-50 border border-red-200 text-red-800 rounded-xl p-4 text-sm space-y-2">
+                            <div class="font-bold flex items-center gap-1.5 text-red-900">
+                                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                                <span>Pembayaran Transfer Ditolak & Pesanan Dibatalkan</span>
+                            </div>
+                            @if($transaction->rejection_reason)
+                                <div class="bg-white/80 border border-red-200 rounded-lg p-3 text-xs text-red-900">
+                                    <span class="block font-bold uppercase text-[10px] text-red-600 mb-0.5">Alasan Penolakan dari Toko:</span>
+                                    {{ $transaction->rejection_reason }}
+                                </div>
+                            @else
+                                <p class="text-xs text-red-700">Maaf, pembayaran transfer untuk pesanan ini ditolak oleh toko dan pesanan telah dibatalkan.</p>
+                            @endif
+                            <p class="text-xs text-red-700">Silakan buat pesanan baru di halaman katalog apabila Anda masih ingin memesan.</p>
                         </div>
                     @endif
                 </div>

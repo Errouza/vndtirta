@@ -45,7 +45,9 @@
                         </div>
 
                         <!-- Menu Profil Kanan (Desktop) -->
-                        <div class="hidden sm:flex sm:items-center sm:space-x-4">
+                        <div class="hidden sm:flex sm:items-center sm:space-x-3">
+                            <x-notification-bell theme="dark" />
+
                             <div class="text-right">
                                 <div class="text-sm font-semibold leading-tight">{{ Auth::user()->name }}</div>
                                 <div class="text-xs text-cyan-100">Pelanggan</div>
@@ -65,8 +67,9 @@
                             </form>
                         </div>
 
-                        <!-- Tombol Hamburger Mobile -->
-                        <div class="flex items-center sm:hidden">
+                        <!-- Tombol Notifikasi & Hamburger Mobile -->
+                        <div class="flex items-center space-x-1 sm:hidden">
+                            <x-notification-bell theme="dark" />
                             <button @click="mobileMenuOpen = !mobileMenuOpen" class="p-2 rounded-lg text-blue-100 hover:text-white hover:bg-white/10 focus:outline-none">
                                 <svg class="h-6 w-6" stroke="currentColor" fill="none" viewBox="0 0 24 24">
                                     <path :class="{'hidden': mobileMenuOpen, 'inline-flex': !mobileMenuOpen }" class="inline-flex" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />

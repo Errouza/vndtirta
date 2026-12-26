@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Expense;
 use App\Models\Product;
 use App\Models\StockProduction;
 use Illuminate\Http\RedirectResponse;
@@ -18,7 +19,7 @@ class StockProductionController extends Controller
     public function index(): View
     {
         $products = Product::orderBy('name')->get();
-        $productions = StockProduction::with(['product', 'user'])
+        $productions = StockProduction::with(['product', 'user', 'expense'])
             ->latest()
             ->paginate(10);
 
@@ -34,6 +35,8 @@ class StockProductionController extends Controller
         $validated = $request->validate([
             'product_id' => ['required', 'exists:products,id'],
             'qty_produced' => ['required', 'integer', 'min:1'],
+            'unit_cost' => ['nullable', 'numeric', 'min:0'],
+            'record_expense' => ['nullable', 'boolean'],
             'notes' => ['nullable', 'string', 'max:500'],
         ], [
             'product_id.required' => 'Silakan pilih produk terlebih dahulu.',
@@ -41,10 +44,14 @@ class StockProductionController extends Controller
             'qty_produced.required' => 'Jumlah produksi wajib diisi.',
             'qty_produced.integer' => 'Jumlah produksi harus berupa angka bulat.',
             'qty_produced.min' => 'Jumlah produksi minimal adalah 1.',
+            'unit_cost.numeric' => 'Biaya per unit harus berupa angka.',
+            'unit_cost.min' => 'Biaya per unit tidak boleh negatif.',
             'notes.max' => 'Catatan tidak boleh lebih dari 500 karakter.',
         ]);
 
-        DB::transaction(function () use ($validated) {
+        $recordedExpense = false;
+
+        DB::transaction(function () use ($validated, $request, &$recordedExpense) {
             $product = Product::lockForUpdate()->findOrFail($validated['product_id']);
             $qty = (int) $validated['qty_produced'];
 
@@ -58,16 +65,38 @@ class StockProductionController extends Controller
             $product->current_stock_isi += $qty;
             $product->save();
 
+            $unitCost = isset($validated['unit_cost']) && $validated['unit_cost'] !== '' ? (float) $validated['unit_cost'] : null;
+            $totalCost = ($unitCost !== null && $unitCost > 0) ? ($unitCost * $qty) : null;
+            $expenseId = null;
+
+            if ($totalCost !== null && $totalCost > 0 && $request->boolean('record_expense', true)) {
+                $noteSuffix = !empty($validated['notes']) ? " - {$validated['notes']}" : '';
+                $expense = Expense::create([
+                    'date' => now()->toDateString(),
+                    'description' => "Pengadaan Stok: {$product->name} ({$qty} unit @ Rp " . number_format($unitCost, 0, ',', '.') . "){$noteSuffix}",
+                    'amount' => $totalCost,
+                ]);
+                $expenseId = $expense->id;
+                $recordedExpense = true;
+            }
+
             StockProduction::create([
                 'product_id' => $product->id,
                 'user_id' => auth()->id(),
                 'qty_produced' => $qty,
+                'unit_cost' => $unitCost,
+                'total_cost' => $totalCost,
+                'expense_id' => $expenseId,
                 'notes' => $validated['notes'] ?? null,
             ]);
         });
 
+        $successMessage = $recordedExpense
+            ? 'Pengadaan stok berhasil disimpan dan biaya pengadaan otomatis tercatat pada Pengeluaran Operasional.'
+            : 'Pengadaan stok berhasil disimpan. Stok kosong telah dikurangi dan stok isi telah ditambahkan.';
+
         return redirect()
             ->route('stock-productions.index')
-            ->with('success', 'Pengadaan stok berhasil disimpan. Stok kosong telah dikurangi dan stok isi telah ditambahkan.');
+            ->with('success', $successMessage);
     }
 }
